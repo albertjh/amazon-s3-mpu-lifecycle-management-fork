@@ -14,23 +14,34 @@ The script streamlines the process of managing S3 bucket lifecycle rules without
 
 ## Requirements
 
-- Python 3.x
-- AWS account credentials with necessary permissions
-- Boto3 library
+- Python 3.10 or later
+- Boto3 1.36 or later
+- AWS credentials with the following permissions:
+  - `s3:ListAllMyBuckets`
+  - `s3:GetBucketLocation`
+  - `s3:GetLifecycleConfiguration`
+  - `s3:PutLifecycleConfiguration`
+
+## How it works
+
+- Buckets are grouped by Region and each Region is processed with a regional S3 client, which also covers opt-in Regions.
+- A bucket is skipped if it already has an **enabled** `AbortIncompleteMultipartUpload` rule that applies to the **whole bucket**. Disabled rules, or rules scoped to a prefix, tag or object size, don't count.
+- The new rule is appended to the existing rules, and the bucket's `TransitionDefaultMinimumObjectSize` setting is preserved.
+- A bucket that can't be read or updated (for example, `AccessDenied`) is reported and the script continues with the remaining buckets. The script exits with code 1 if any bucket failed.
+
+> **Warning:** the script modifies the lifecycle configuration of **every** bucket in the account that isn't already covered. Run it with `--dry-run` first and review the output.
 
 ## Usage
 
-1. Ensure you have Python 3.x installed.
-2. Install the required libraries by running `pip install boto3` in your terminal.
-3. Configure your AWS credentials using `aws configure`.
-4. Run the script by executing `python s3_lifecycle_rule_configurator.py`.
-5. Review the output log for details on applied lifecycle rules.
+1. Install the required libraries: `pip install -r requirements.txt`
+2. Configure your AWS credentials, for example with `aws configure`.
+3. Preview the changes: `python s3_lifecycle_rule_configurator.py --dry-run`
+4. Apply the changes: `python s3_lifecycle_rule_configurator.py`
 
-## Example
-
-```bash
-python s3_lifecycle_rule_configurator.py
-```
+| Option | Description |
+|---|---|
+| `--dry-run` | Report the changes without applying them. |
+| `--days N` | Days after initiation to abort incomplete multipart uploads. Default: 7. The rule ID is `delete-incomplete-mpu-<N>days`. |
 
 ## Script Output
 
@@ -41,14 +52,9 @@ python3 s3_lifecycle_rule_configurator.py
 
 Bucket 'bucket-1' already has a policy to delete incomplete multipart uploads.
 Bucket 'bucket-2' already has a policy to delete incomplete multipart uploads.
-Bucket 'bucket-3' already has a policy to delete incomplete multipart uploads.
-Bucket 'bucket-4' already has a policy to delete incomplete multipart uploads.
-Bucket 'bucket-5' already has a policy to delete incomplete multipart uploads.
-Bucket 'bucket-6' already has a policy to delete incomplete multipart uploads.
 ...
 Appended new lifecycle rule to bucket 'new-bucket-1'
 Appended new lifecycle rule to bucket 'new-bucket-2'
-Appended new lifecycle rule to bucket 'new-bucket-3'
-Appended new lifecycle rule to bucket 'new-bucket-4'
-Script completed successfully.
+Failed to configure bucket 'restricted-bucket': AccessDenied
+Script completed: 2 updated, 47 skipped, 1 failed.
 ```
